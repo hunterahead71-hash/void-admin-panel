@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Void Bot Admin Panel</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-900 text-gray-200">
+    <nav class="bg-gray-800 p-4 flex justify-between items-center">
+        <h1 class="text-xl font-bold">Void Bot Admin Panel</h1>
+        <div id="login-status" class="text-sm"></div>
+    </nav>
+
+    <div class="container mx-auto p-6">
+        <!-- Login Form (shown when not logged in) -->
+        <div id="login-section" class="bg-gray-800 p-6 rounded-lg max-w-md mx-auto">
+            <h2 class="text-2xl font-bold mb-4">Admin Login</h2>
+            <input type="text" id="username" placeholder="Username" class="w-full p-2 mb-3 rounded bg-gray-700 text-white">
+            <input type="password" id="password" placeholder="Password" class="w-full p-2 mb-4 rounded bg-gray-700 text-white">
+            <button onclick="login()" class="w-full bg-blue-600 hover:bg-blue-700 py-2 rounded">Login</button>
+        </div>
+
+        <!-- Dashboard (hidden until login) -->
+        <div id="dashboard-section" class="hidden">
+            <!-- Tabs -->
+            <div class="flex border-b border-gray-700 mb-6">
+                <button class="tab-btn px-4 py-2 text-blue-500 border-b-2 border-blue-500" data-tab="ticket">Ticket System</button>
+                <button class="tab-btn px-4 py-2" data-tab="security">Security</button>
+                <button class="tab-btn px-4 py-2" data-tab="quiz">Quiz & Shop</button>
+                <button class="tab-btn px-4 py-2" data-tab="logs">Logs</button>
+            </div>
+
+            <!-- Ticket Tab -->
+            <div id="ticket-tab" class="tab-content">
+                <div class="bg-gray-800 p-4 rounded-lg">
+                    <h2 class="text-xl font-semibold mb-4">Ticket Configuration</h2>
+                    <pre id="ticket-config-display" class="bg-gray-900 p-3 rounded text-sm overflow-auto max-h-96"></pre>
+                    <button onclick="saveTicketConfig()" class="bg-green-600 px-4 py-2 rounded mt-4">Save Changes</button>
+                </div>
+            </div>
+
+            <!-- Security Tab -->
+            <div id="security-tab" class="tab-content hidden">
+                <div class="bg-gray-800 p-4 rounded-lg">
+                    <h2 class="text-xl font-semibold mb-4">Anti-Nuke & Anti-Justice</h2>
+                    <div id="security-config-area"></div>
+                    <button onclick="saveSecurityConfig()" class="bg-green-600 px-4 py-2 rounded mt-4">Save Changes</button>
+                </div>
+            </div>
+
+            <!-- Quiz Tab -->
+            <div id="quiz-tab" class="tab-content hidden">
+                <div class="bg-gray-800 p-4 rounded-lg mb-4">
+                    <h2 class="text-xl font-semibold mb-4">Quiz Questions</h2>
+                    <div id="quiz-questions-list"></div>
+                </div>
+                <div class="bg-gray-800 p-4 rounded-lg">
+                    <h2 class="text-xl font-semibold mb-4">Shop Items</h2>
+                    <div id="shop-items-list"></div>
+                </div>
+            </div>
+
+            <!-- Logs Tab -->
+            <div id="logs-tab" class="tab-content hidden">
+                <div class="bg-gray-800 p-4 rounded-lg">
+                    <h2 class="text-xl font-semibold mb-4">Recent Logs</h2>
+                    <pre id="logs-display" class="bg-gray-900 p-3 rounded text-sm overflow-auto max-h-96"></pre>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // === CONFIGURATION ===
+        // CHANGE THIS TO YOUR KATABUMP URL
+        const API_BASE = 'http://51.75.118.170:20233/admin/api';
+        
+        let authToken = null;
+
+        // === LOGIN FUNCTION ===
+        async function login() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            
+            // For the API, we'll use basic auth or just store credentials in session
+            // Since our API uses cookie-based auth, we need to simulate login
+            const response = await fetch(`${API_BASE}/login-check`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+            
+            if (response.ok) {
+                document.getElementById('login-section').classList.add('hidden');
+                document.getElementById('dashboard-section').classList.remove('hidden');
+                document.getElementById('login-status').innerText = `Logged in as ${username}`;
+                loadAllData();
+            } else {
+                alert('Login failed');
+            }
+        }
+
+        async function loadAllData() {
+            await loadTicketConfig();
+            await loadSecurityConfig();
+            await loadQuizQuestions();
+            await loadShopItems();
+            await loadLogs();
+        }
+
+        async function loadTicketConfig() {
+            const res = await fetch(`${API_BASE}/ticket/config`);
+            const data = await res.json();
+            document.getElementById('ticket-config-display').innerText = JSON.stringify(data, null, 2);
+        }
+
+        async function saveTicketConfig() {
+            const currentText = document.getElementById('ticket-config-display').innerText;
+            const config = JSON.parse(currentText);
+            await fetch(`${API_BASE}/ticket/config`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(config)
+            });
+            alert('Ticket config saved!');
+        }
+
+        async function loadSecurityConfig() {
+            const guildId = prompt('Enter Guild ID for security config:');
+            if (!guildId) return;
+            const antiRes = await fetch(`${API_BASE}/antinuke/config/${guildId}`);
+            const justiceRes = await fetch(`${API_BASE}/justice/config/${guildId}`);
+            const anti = await antiRes.json();
+            const justice = await justiceRes.json();
+            
+            const area = document.getElementById('security-config-area');
+            area.innerHTML = `
+                <div class="mb-4">
+                    <h3 class="font-bold">Anti-Nuke</h3>
+                    <label>Enabled: <input type="checkbox" id="anti-enabled" ${anti.enabled ? 'checked' : ''}></label><br>
+                    <label>Log Channel ID: <input id="anti-log" value="${anti.logChannelId || ''}" class="bg-gray-700 p-1 rounded w-full"></label>
+                </div>
+                <div>
+                    <h3 class="font-bold">Anti-Justice</h3>
+                    <label>Enabled: <input type="checkbox" id="justice-enabled" ${justice.enabled ? 'checked' : ''}></label><br>
+                    <label>Log Channel ID: <input id="justice-log" value="${justice.logChannelId || ''}" class="bg-gray-700 p-1 rounded w-full"></label>
+                </div>
+            `;
+            window.currentGuildId = guildId;
+            window.currentAnti = anti;
+            window.currentJustice = justice;
+        }
+
+        async function saveSecurityConfig() {
+            const anti = {
+                enabled: document.getElementById('anti-enabled').checked,
+                logChannelId: document.getElementById('anti-log').value
+            };
+            const justice = {
+                enabled: document.getElementById('justice-enabled').checked,
+                logChannelId: document.getElementById('justice-log').value
+            };
+            await fetch(`${API_BASE}/antinuke/config/${window.currentGuildId}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(anti)
+            });
+            await fetch(`${API_BASE}/justice/config/${window.currentGuildId}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(justice)
+            });
+            alert('Security config saved!');
+        }
+
+        async function loadQuizQuestions() {
+            const res = await fetch(`${API_BASE}/quiz/questions`);
+            const questions = await res.json();
+            const container = document.getElementById('quiz-questions-list');
+            container.innerHTML = questions.slice(0, 20).map((q, i) => `
+                <div class="bg-gray-700 p-2 rounded mb-2">
+                    <strong>${i+1}.</strong> ${q.question} (${q.points} pts)<br>
+                    <em>Answer: ${q.answer}</em>
+                </div>
+            `).join('');
+        }
+
+        async function loadShopItems() {
+            const res = await fetch(`${API_BASE}/shop/items`);
+            const items = await res.json();
+            const container = document.getElementById('shop-items-list');
+            container.innerHTML = items.map(item => `
+                <div class="bg-gray-700 p-2 rounded mb-2">
+                    <strong>${item.name}</strong> - ${item.price} pts<br>
+                    ${item.description}<br>
+                    ${item.roleId ? `Role ID: ${item.roleId}` : 'No role'}
+                </div>
+            `).join('');
+        }
+
+        async function loadLogs() {
+            const res = await fetch(`${API_BASE}/logs/justice`);
+            const logs = await res.json();
+            document.getElementById('logs-display').innerText = JSON.stringify(logs, null, 2);
+        }
+
+        // Tab switching
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const tabId = btn.dataset.tab;
+                document.querySelectorAll('.tab-content').forEach(tab => tab.classList.add('hidden'));
+                document.getElementById(`${tabId}-tab`).classList.remove('hidden');
+                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('text-blue-500', 'border-blue-500'));
+                btn.classList.add('text-blue-500', 'border-b-2', 'border-blue-500');
+            });
+        });
+    </script>
+</body>
+</html>
